@@ -125,9 +125,9 @@ public class SecurityActivity extends Activity {
         click(unlockButton, new Runnable() {
             @Override
             public void run() {
-                LockGate.ensure(SecurityActivity.this, new LockGate.Ready() {
+                AppGate.reverify(SecurityActivity.this, new Runnable() {
                     @Override
-                    public void onReady() {
+                    public void run() {
                         refresh();
                     }
                 });
@@ -223,7 +223,8 @@ public class SecurityActivity extends Activity {
         // 明文状态下这四个必然都点不动——与其摆四个灰按钮，不如整块藏掉，
         // 需要设口令的地方就是上面那个「开启加密」，它自己会要口令。
         passCard.setVisibility(encrypted ? View.VISIBLE : View.GONE);
-        unlockButton.setEnabled(encrypted && !unlocked);
+        // 「重新验证指纹」任何时候都能点；原来的「输入口令解锁」已由 App 门禁接管
+        unlockButton.setEnabled(encrypted);
         lockButton.setEnabled(encrypted && unlocked);
         changeButton.setEnabled(encrypted);
         recoveryButton.setEnabled(encrypted && unlocked);

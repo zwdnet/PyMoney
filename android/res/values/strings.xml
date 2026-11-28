@@ -148,7 +148,7 @@
     <string name="title_security">安全与加密</string>
     <string name="sec_state_title">当前状态</string>
     <string name="sec_plain">明文库：事项名和类别名直接可读。</string>
-    <string name="sec_locked">已加密，未解锁。要看记录、改记录，先输入口令。</string>
+    <string name="sec_locked">已加密，未解锁。点「重新验证指纹」解锁，或用口令应急。</string>
     <string name="sec_unlocked">已加密，本次使用中已解锁。</string>
     <string name="sec_stats">密文 %1$d 条，仍是明文 %2$d 条（事项名 %3$d / 类别名 %4$d）。</string>
     <string name="sec_recovery_set">已设恢复码。</string>
@@ -161,7 +161,7 @@
     <string name="sec_resume">接着迁移剩下的 %1$d 条</string>
     <string name="sec_pass_title">口令</string>
     <string name="sec_pass_hint">口令只用来解开数据密钥 DEK，本身以任何形式都不落盘：不存 SharedPreferences、不写日志、不进历史。杀掉进程就要重新输。改口令只重新包裹一次 DEK，一万两千条记录一个字节都不用重算。</string>
-    <string name="sec_unlock">输入口令解锁</string>
+    <string name="sec_unlock">重新验证指纹</string>
     <string name="sec_lock">立即锁定</string>
     <string name="sec_change">改口令</string>
     <string name="sec_recovery">设置/更换恢复码</string>
@@ -215,12 +215,12 @@
 
     <!-- 指纹解锁 -->
     <string name="sec_bio_title">指纹解锁</string>
-    <string name="bio_hint">指纹只负责放行系统里那把钥匙，由它包住和口令同一把 DEK。指纹特征、口令都不落盘；改口令不影响它。换机或导入备份后本机钥匙不在了，会自动退回用口令，需要重新开通。系统里删掉所有指纹后这一层也会失效。</string>
+    <string name="bio_hint">打开 App、每次从后台回来，按一次指纹就能进；进去之后所有功能都能用，页面之间切换不再要验证。指纹只放行系统里那把钥匙，由它包住和口令同一把 DEK；指纹特征、口令都不落盘，改口令不影响它。指纹失败、换机、导入备份或系统删光指纹时退回口令应急。</string>
     <string name="bio_plain">现在还是明文库，不需要解锁，指纹入口用不上。</string>
-    <string name="bio_on">已开通：进门按指纹就能解开账本，不必输口令。</string>
-    <string name="bio_off">还没开通。按一次指纹确认后即可使用，口令和恢复码照旧保留。</string>
+    <string name="bio_on">已开通：打开 App 或每次从后台回来按一次指纹即可，进去后所有功能都能用。</string>
+    <string name="bio_off">还没开通。下次用口令进来时会自动让你按一次指纹开通，口令和恢复码照旧保留。</string>
     <string name="bio_unsupported">这台设备没有可用的指纹（系统里没录入，或 Android 低于 9），只能用口令。</string>
-    <string name="bio_need_pass">要先输入口令解锁，才能开通指纹解锁。</string>
+    <string name="bio_need_pass">要先验证身份才能开通指纹：按指纹，或输口令应急。</string>
     <string name="bio_not_enabled">本机没有开通指纹解锁，请用口令。</string>
     <string name="bio_enable">开通指纹解锁</string>
     <string name="bio_disable">关闭指纹解锁</string>
@@ -239,6 +239,14 @@
     <string name="bio_unwrap_failed">指纹解包失败：%1$s。请用口令</string>
     <string name="bio_save_failed">指纹信息没能写进账本，请用口令重试</string>
     <string name="bio_auth_error">指纹验证出错（%1$d：%2$s）。请用口令</string>
+
+    <!-- App 门禁：冷启动 / 每次回前台 -->
+    <string name="gate_title">进入记账本</string>
+    <string name="gate_message">按指纹验证身份。指纹没认出来、或本机没有指纹时，用口令进入——口令是应急后路，换机、删光指纹后只能靠它。</string>
+    <string name="gate_pass_hint">记账口令</string>
+    <string name="gate_unlock">解锁</string>
+    <string name="gate_wrong">口令不对，再试一次</string>
+    <string name="gate_enrolled">指纹解锁已开通，以后打开 App 按指纹即可</string>
 
     <!-- 小组件 -->
     <string name="widget_hint">点我记一笔</string>

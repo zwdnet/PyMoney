@@ -102,10 +102,19 @@ public final class BioUnlock {
                     public void onAuthenticationSucceeded(
                             BiometricPrompt.AuthenticationResult authResult) {
                         try {
-                            // 个别 ROM 不把 CryptoObject 传回来，退回用当初交进去的那把 Cipher
-                            BiometricPrompt.CryptoObject object = authResult.getCryptoObject();
-                            Cipher authorized = object == null ? cipher : object.getCipher();
-                            byte[] body = authorized.doFinal(dek);
+                            // HyperOS 上回传的 CryptoObject 里的 Cipher 状态是坏的（doFinal 抛
+                            // IllegalBlockSizeException），优先用当初交进去、已被系统放行的那把。
+                            byte[] body;
+                            try {
+                                body = cipher.doFinal(dek);
+                            } catch (Exception first) {
+                                BiometricPrompt.CryptoObject object = authResult.getCryptoObject();
+                                Cipher alt = object == null ? null : object.getCipher();
+                                if (alt == null || alt == cipher) {
+                                    throw first;
+                                }
+                                body = alt.doFinal(dek);
+                            }
                             byte[] packed = join(cipher.getIV(), body);
                             KeyEnvelope.wipe(dek);
                             boolean ok = AppDb.get(activity).crypto().installBioWrapped(packed);
@@ -165,10 +174,18 @@ public final class BioUnlock {
                     public void onAuthenticationSucceeded(
                             BiometricPrompt.AuthenticationResult authResult) {
                         try {
-                            BiometricPrompt.CryptoObject object = authResult.getCryptoObject();
-                            Cipher authorized = object == null ? cipher : object.getCipher();
-                            byte[] dek = authorized.doFinal(packed, IV_LENGTH,
-                                    packed.length - IV_LENGTH);
+                            byte[] dek;
+                            try {
+                                dek = cipher.doFinal(packed, IV_LENGTH,
+                                        packed.length - IV_LENGTH);
+                            } catch (Exception first) {
+                                BiometricPrompt.CryptoObject object = authResult.getCryptoObject();
+                                Cipher alt = object == null ? null : object.getCipher();
+                                if (alt == null || alt == cipher) {
+                                    throw first;
+                                }
+                                dek = alt.doFinal(packed, IV_LENGTH, packed.length - IV_LENGTH);
+                            }
                             // adopt 内部会抹掉 dek；解不开时 dek 为 null，同样什么都不留
                             if (AppDb.get(activity).crypto().adopt(dek)) {
                                 result.ok();
