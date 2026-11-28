@@ -20,7 +20,11 @@ import java.security.KeyStore;
 import java.security.PrivateKey;
 import java.util.concurrent.Executor;
 
+import java.security.spec.MGF1ParameterSpec;
+
 import javax.crypto.Cipher;
+import javax.crypto.spec.OAEPParameterSpec;
+import javax.crypto.spec.PSource;
 
 /**
  * 指纹门禁的钥匙层：用 AndroidKeyStore 里的 RSA-OAEP 密钥对包住和口令同一把 DEK。
@@ -44,6 +48,9 @@ public final class BioUnlock {
     private static final String OLD_ALIAS = "pymoney.bio.dek.v1";
     private static final String ANDROID_KEYSTORE = "AndroidKeyStore";
     private static final String TRANSFORMATION = "RSA/ECB/OAEPPadding";
+    /** 显式写死 OAEP 参数，别让 ROM 的默认摘要和 keystore 里的对不上 */
+    private static final OAEPParameterSpec OAEP = new OAEPParameterSpec(
+            "SHA-1", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT);
 
     private BioUnlock() {
     }
@@ -87,7 +94,7 @@ public final class BioUnlock {
         try {
             KeyPair pair = createKey();
             Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(Cipher.ENCRYPT_MODE, pair.getPublic());
+            cipher.init(Cipher.ENCRYPT_MODE, pair.getPublic(), OAEP);
             byte[] packed = cipher.doFinal(current);
             KeyEnvelope.wipe(current);
             boolean ok = AppDb.get(activity).crypto().installBioWrapped(packed);
@@ -116,7 +123,7 @@ public final class BioUnlock {
         final Cipher cipher;
         try {
             cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(Cipher.DECRYPT_MODE, privateKey());
+            cipher.init(Cipher.DECRYPT_MODE, privateKey(), OAEP);
         } catch (Exception e) {
             result.fail(activity.getString(R.string.bio_unlock_prepare_failed, describe(e)));
             return;
@@ -207,7 +214,8 @@ public final class BioUnlock {
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP)
                 .setUserAuthenticationRequired(true)
                 .setUserAuthenticationValidityDurationSeconds(-1)
-                .setInvalidatedByBiometricEnrollment(true)
+                // 不再设 setInvalidatedByBiometricEnrollment：部分 ROM 上它会让刚生成的钥匙
+                // 立刻处于失效态，导致 init(DECRYPT_MODE) 抛 InvalidKeyException
                 .build();
         KeyPairGenerator generator = KeyPairGenerator.getInstance(
                 KeyProperties.KEY_ALGORITHM_RSA, ANDROID_KEYSTORE);

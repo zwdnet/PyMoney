@@ -96,17 +96,17 @@ public final class AppGate implements Application.ActivityLifecycleCallbacks {
 
                 @Override
                 public void fail(String message) {
-                    Ui.toast(activity, message);
-                    askPassphrase(activity, done);
+                    // 完整错误写进口令框的说明里，Toast 会把长原文截断，真机上根本看不清
+                    askPassphrase(activity, done, message);
                 }
             });
         } else {
-            askPassphrase(activity, done);
+            askPassphrase(activity, done, null);
         }
     }
 
     /** 指纹不可用时的应急后路；这个框不可取消，不输对口令进不去 */
-    private void askPassphrase(final Activity activity, final Runnable done) {
+    private void askPassphrase(final Activity activity, final Runnable done, String detail) {
         final EditText input = new EditText(activity);
         input.setHint(R.string.gate_pass_hint);
         CheckBox show = Ui.maskToggle(activity, input);
@@ -116,9 +116,13 @@ public final class AppGate implements Application.ActivityLifecycleCallbacks {
         box.setPadding(pad, pad / 2, pad, 0);
         box.addView(input);
         box.addView(show);
+        String message = activity.getString(R.string.gate_message);
+        if (detail != null && detail.length() > 0) {
+            message = message + "\n\n指纹失败原因：" + detail;
+        }
         new AlertDialog.Builder(activity)
                 .setTitle(R.string.gate_title)
-                .setMessage(R.string.gate_message)
+                .setMessage(message)
                 .setView(box)
                 .setPositiveButton(R.string.gate_unlock,
                         new DialogInterface.OnClickListener() {
@@ -128,7 +132,7 @@ public final class AppGate implements Application.ActivityLifecycleCallbacks {
                                 if (text.length() == 0
                                         || !AppDb.get(activity).crypto().unlock(text)) {
                                     Ui.toast(activity, activity.getString(R.string.gate_wrong));
-                                    askPassphrase(activity, done);
+                                    askPassphrase(activity, done, detail);
                                     return;
                                 }
                                 if (done != null) {
