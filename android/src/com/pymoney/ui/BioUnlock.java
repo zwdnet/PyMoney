@@ -20,20 +20,15 @@ import java.security.KeyStore;
 import java.security.PrivateKey;
 import java.util.concurrent.Executor;
 
-import java.security.spec.MGF1ParameterSpec;
-
 import javax.crypto.Cipher;
-import javax.crypto.spec.OAEPParameterSpec;
-import javax.crypto.spec.PSource;
 
 /**
- * 指纹门禁的钥匙层：用 AndroidKeyStore 里的 RSA-OAEP 密钥对包住和口令同一把 DEK。
+ * 指纹门禁的钥匙层：用 AndroidKeyStore 里的 RSA/PKCS1 密钥对包住和口令同一把 DEK。
  * 公钥加密（开通时同步做，不需要按指纹）、私钥解密（每次进门必须按指纹放行）。
  *
- * 不再用 AES-GCM：HyperOS 上 keystore 的 GCM Cipher 经 BiometricPrompt 的 CryptoObject
- * 转一圈后状态被弄坏，doFinal 抛 IllegalBlockSizeException，换哪个 Cipher 对象都没用。
- * RSA 对 32 字节 DEK 是标准用法，没有块大小的坑；而且加密发生在开通的同步代码里，
- * 彻底避开厂商回传 Cipher 的那一环。
+ * AES-GCM 在 HyperOS 上经 CryptoObject 转一圈后 doFinal 抛 IllegalBlockSizeException；
+ * RSA-OAEP 又报 Keystore operation failed。PKCS1 是 AndroidKeyStore 上兼容性最好的 RSA
+ * padding，用来包 32 字节 DEK 足够；加密发生在开通的同步代码里，彻底避开厂商回传 Cipher 那一环。
  */
 public final class BioUnlock {
 
@@ -43,14 +38,13 @@ public final class BioUnlock {
         void fail(String message);
     }
 
-    private static final String ALIAS = "pymoney.bio.rsa.v1";
-    /** 旧版 AES 钥的别名，重建时一起删掉，别在 keystore 里留垃圾 */
-    private static final String OLD_ALIAS = "pymoney.bio.dek.v1";
+    /** 换别名强制重新移交：旧 key 的 OAEP 状态在 HyperOS 上是坏的，别再碰它 */
+    private static final String ALIAS = "pymoney.bio.rsa2.v1";
+    private static final String OLD_ALIAS = "pymoney.bio.rsa.v1";
+    private static final String OLDEST_ALIAS = "pymoney.bio.dek.v1";
     private static final String ANDROID_KEYSTORE = "AndroidKeyStore";
-    private static final String TRANSFORMATION = "RSA/ECB/OAEPPadding";
-    /** 显式写死 OAEP 参数，别让 ROM 的默认摘要和 keystore 里的对不上 */
-    private static final OAEPParameterSpec OAEP = new OAEPParameterSpec(
-            "SHA-1", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT);
+    /** PKCS1 是 AndroidKeyStore 上兼容性最好的 RSA padding，避开 OAEP 的 ROM 坑 */
+    private static final String TRANSFORMATION = "RSA/ECB/PKCS1Padding";
 
     private BioUnlock() {
     }
@@ -94,7 +88,7 @@ public final class BioUnlock {
         try {
             KeyPair pair = createKey();
             Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(Cipher.ENCRYPT_MODE, pair.getPublic(), OAEP);
+            cipher.init(Cipher.ENCRYPT_MODE, pair.getPublic());
             byte[] packed = cipher.doFinal(current);
             KeyEnvelope.wipe(current);
             boolean ok = AppDb.get(activity).crypto().installBioWrapped(packed);
@@ -123,7 +117,7 @@ public final class BioUnlock {
         final Cipher cipher;
         try {
             cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(Cipher.DECRYPT_MODE, privateKey(), OAEP);
+            cipher.init(Cipher.DECRYPT_MODE, privateKey());
         } catch (Exception e) {
             result.fail(activity.getString(R.string.bio_unlock_prepare_failed, describe(e)));
             return;
@@ -205,13 +199,14 @@ public final class BioUnlock {
     private static KeyPair createKey() throws Exception {
         KeyStore store = KeyStore.getInstance(ANDROID_KEYSTORE);
         store.load(null);
+        store.deleteEntry(OLDEST_ALIAS);
         store.deleteEntry(OLD_ALIAS);
         store.deleteEntry(ALIAS);
         KeyGenParameterSpec spec = new KeyGenParameterSpec.Builder(ALIAS,
                 KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                 .setKeySize(2048)
                 .setBlockModes(KeyProperties.BLOCK_MODE_ECB)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_PKCS1)
                 .setUserAuthenticationRequired(true)
                 .setUserAuthenticationValidityDurationSeconds(-1)
                 // 不再设 setInvalidatedByBiometricEnrollment：部分 ROM 上它会让刚生成的钥匙
@@ -240,6 +235,7 @@ public final class BioUnlock {
             store.load(null);
             store.deleteEntry(ALIAS);
             store.deleteEntry(OLD_ALIAS);
+            store.deleteEntry(OLDEST_ALIAS);
         } catch (Exception ignored) {
             // 删不掉也已经在库里关掉了，下次开通会重建
         }

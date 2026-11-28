@@ -3,9 +3,14 @@
 原来那个在 Termux 里跑命令行的记账程序（`money.py` + `functions.py` + `tools.py`）的原生安卓版。
 表结构、金额单位、税负和 CPI 的算法都照搬旧程序，所以十几年积累的老 `money.db` 导进来就能直接用。
 
-产物：`/home/code/PyMoney/PyMoney-v3.0.2.apk`（287 KB，versionCode 14，release 签名，v2+v3；签名证书与 1.0~3.0.1 相同，可直接覆盖安装，数据不丢）
+产物：`/home/code/PyMoney/PyMoney-v3.0.3.apk`（287 KB，versionCode 15，release 签名，v2+v3；签名证书与 1.0~3.0.2 相同，可直接覆盖安装，数据不丢）
 
 ## 修订记录
+
+- **3.0.3（2026-11-28）**：RSA-OAEP 在 HyperOS 上私钥 `Cipher.init` 直接报
+  `Keystore operation failed`。换成 AndroidKeyStore 上兼容性最好的 **RSA/PKCS1Padding**，
+  并启用新的 keystore 别名 `pymoney.bio.rsa2.v1`——旧 key 不再被使用，因此会**强制重新做一次
+  移交**（再输一次口令）。versionCode 15。
 
 - **3.0.2（2026-11-28）**：修「移交成功后再进来仍弹口令、底部提示 `InvalidKeyException`」。
   ① 去掉 `setInvalidatedByBiometricEnrollment(true)`——部分 ROM 会把刚生成的钥匙置成失效态；
@@ -148,8 +153,8 @@ android/
 
 ```bash
 cd /home/code/PyMoney/android
-./build-manual.sh                      # 默认按 manifest 里的 versionName 产出 ../PyMoney-v3.0.2.apk
-./build-manual.sh PyMoney-v3.0.2.apk   # 换输出名
+./build-manual.sh                      # 默认按 manifest 里的 versionName 产出 ../PyMoney-v3.0.3.apk
+./build-manual.sh PyMoney-v3.0.3.apk   # 换输出名
 ```
 
 这台机器只有 1 核、约 535 MB 可用内存，Gradle + AGP 会被内存打死，所以走手工链，
@@ -234,11 +239,11 @@ Termux 工具用恢复码：可解（条数 12877）
 先传文件：
 
 ```bash
-adb install -r PyMoney-v3.0.2.apk      # 有 adb 就这条，最省事
+adb install -r PyMoney-v3.0.3.apk      # 有 adb 就这条，最省事
 # 或者把 apk 拷到手机后点击安装
 ```
 
-升级安装不用先卸载：1.0 到 3.0.2 用同一张 `pymoney.jks` 签名，`adb install -r` 或点击新 apk
+升级安装不用先卸载：1.0 到 3.0.3 用同一张 `pymoney.jks` 签名，`adb install -r` 或点击新 apk
 都会直接覆盖，数据库和数据不动。**开加密之前先装最新版跑一遍覆盖安装**，确认老数据还在，
 再去做加密那一步——一旦密文写进库里，装不上就直接等于数据没了。
 
@@ -369,7 +374,7 @@ DEK 只在内存，进程被杀就没了，**口令以任何形式都不落盘**
   真要在 Termux 里读明文，用「导出明文」那条路径。
 
 **指纹门禁（3.0.1）**：安全页「指纹解锁」卡片里开通，或第一次靠口令进来时自动开通（那一步
-只是用公钥把 DEK 包好写库，不再弹指纹框）。指纹只放行 `AndroidKeyStore` 里那把 RSA-2048/OAEP
+只是用公钥把 DEK 包好写库，不再弹指纹框）。指纹只放行 `AndroidKeyStore` 里那把 RSA-2048/PKCS1
 私钥，由它把同一把 DEK 解出来；指纹特征和口令都不落盘，改口令不影响它。冷启动和每次回前台
 各按一次，进去后所有功能都能用。指纹失败、系统删光指纹、换机或导入备份（新机没有那把私钥）
 都退回口令——口令和恢复码仍是最终后备。平台 `BiometricPrompt.Builder(Context)` 要 Android 9
@@ -517,7 +522,7 @@ PYMONEY_PASS=口令 python3 pymoney_dump.py money.db --list  # 非交互场合�
 45. 换机或「从文件导入 money.db」恢复备份：本机没有那把 keystore 钥匙，指纹按钮应当不出现
     （或点了提示请用口令），输口令能正常解开。
 46. 在系统设置里删掉所有指纹再回来：指纹入口应消失或提示失效，用口令照常能进。
-47. 安装包版本号显示 3.0.2（versionCode 14）。
+47. 安装包版本号显示 3.0.3（versionCode 15）。
     （2.1 的第 40、41 条在 3.0 里作废：不再有页面级的「用指纹解锁」按钮，改成启动门禁。）
 47b. 第一次进来输**最后一次**口令做移交：输完应当直接进 App，不再弹第二次指纹框；
      之后冷启动 / 回前台直接弹指纹，口令框不再出现。
