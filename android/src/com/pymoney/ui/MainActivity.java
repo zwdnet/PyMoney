@@ -10,12 +10,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.pymoney.R;
-import com.pymoney.calc.MoneyFormat;
-import com.pymoney.db.AggQuery;
-import com.pymoney.db.AppDb;
-import com.pymoney.db.RecordDao;
 
-/** 首页：本月概览 + 功能入口。原来的 7 项菜单都在下面。 */
+/** 首页：只有功能入口。任何账本内容（金额、条数、日期）都不在未验证时露出。 */
 public class MainActivity extends Activity {
 
     private static final String[][] MENU = {
@@ -44,19 +40,10 @@ public class MainActivity extends Activity {
             AppearanceActivity.class,
     };
 
-    private TextView incomeView;
-    private TextView expenseView;
-    private TextView netView;
-    private TextView countView;
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-        incomeView = (TextView) findViewById(R.id.overview_income);
-        expenseView = (TextView) findViewById(R.id.overview_expense);
-        netView = (TextView) findViewById(R.id.overview_net);
-        countView = (TextView) findViewById(R.id.overview_count);
         buildMenu();
     }
 
@@ -70,7 +57,8 @@ public class MainActivity extends Activity {
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                params.topMargin = Ui.dp(this, 8);
+                // 概览去掉后第一排离顶部稍远一点，视觉上不至于贴边
+                params.topMargin = Ui.dp(this, i == 0 ? 16 : 8);
                 container.addView(row, params);
             }
             final int index = i;
@@ -80,7 +68,7 @@ public class MainActivity extends Activity {
             cell.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    // 要读记录文字的页都得先过锁；首页只有数字，安全页和外观页本来就不碰记录
+                    // 要读记录文字的页都得先过锁；安全页和外观页本来就不碰记录
                     final Class<?> target = TARGETS[index];
                     if (target == SecurityActivity.class || target == AppearanceActivity.class) {
                         // 安全页锁着也得进得去：看状态、输口令解锁、改口令都在它上面
@@ -105,37 +93,6 @@ public class MainActivity extends Activity {
             // 奇数项时补个占位，免得最后一格自己撑满整行
             View spacer = new View(this);
             row.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
-        }
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        AppDb db = AppDb.get(this);
-        RecordDao records = db.records();
-        AggQuery agg = db.agg();
-        int today = MoneyFormat.today();
-        int yearMonth = MoneyFormat.yearMonthOf(today);
-        int start = MoneyFormat.firstDayOfMonth(yearMonth);
-        int end = MoneyFormat.lastDayOfMonth(yearMonth);
-        long income = agg.sumIncome(start, end);
-        long expense = agg.sumExpense(start, end);
-
-        incomeView.setText("收入\n" + MoneyFormat.fenToYuanText(income));
-        incomeView.setTextColor(getColor(R.color.income));
-        expenseView.setText("支出\n" + MoneyFormat.fenToYuanText(Math.abs(expense)));
-        expenseView.setTextColor(getColor(R.color.expense));
-        netView.setText("净额\n" + MoneyFormat.fenToYuanText(income + expense));
-        netView.setTextColor(getColor(R.color.text_primary));
-
-        long count = records.count();
-        if (count == 0) {
-            countView.setText("还没有记录。可以从「数据导入导出」里导入你原来的 money.db。");
-            Ui.toast(this, "数据库是空的，先导入 money.db 吧");
-        } else {
-            countView.setText(String.format(getString(R.string.records_count), count,
-                    MoneyFormat.formatDate(records.earliestTime()),
-                    MoneyFormat.formatDate(records.latestTime())));
         }
     }
 }

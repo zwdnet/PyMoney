@@ -3,8 +3,6 @@
     <string name="app_name">记账</string>
 
     <!-- 首页 -->
-    <string name="month_overview">本月概览</string>
-    <string name="records_count">共 %1$d 条记录，%2$s ~ %3$s</string>
     <string name="menu_edit">记一笔</string>
     <string name="menu_tax">税负估算</string>
     <string name="menu_charts">统计图表</string>
