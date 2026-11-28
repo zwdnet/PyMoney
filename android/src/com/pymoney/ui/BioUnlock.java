@@ -16,7 +16,6 @@ import com.pymoney.db.AppDb;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
-import java.security.SecureRandom;
 import java.util.concurrent.Executor;
 
 import javax.crypto.Cipher;
@@ -93,54 +92,55 @@ public final class BioUnlock {
             result.fail(activity.getString(R.string.bio_unsupported));
             return;
         }
-        try {
-            SecretKey secret = createKey();
-            byte[] iv = new byte[IV_LENGTH];
-            new SecureRandom().nextBytes(iv);
-            final Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(Cipher.ENCRYPT_MODE, secret, new GCMParameterSpec(TAG_BITS, iv));
-            cipher.updateAAD(WRAP_AAD);
-            BiometricPrompt.AuthenticationCallback callback =
-                    new BiometricPrompt.AuthenticationCallback() {
-                        @Override
-                        public void onAuthenticationSucceeded(
-                                BiometricPrompt.AuthenticationResult authResult) {
-                            try {
-                                Cipher authorized = authResult.getCryptoObject().getCipher();
-                                byte[] body = authorized.doFinal(dek);
-                                byte[] packed = join(iv, body);
-                                KeyEnvelope.wipe(dek);
-                                boolean ok = AppDb.get(activity).crypto()
-                                        .installBioWrapped(packed);
-                                if (ok) {
-                                    result.ok();
-                                } else {
-                                    result.fail(activity.getString(R.string.bio_failed));
-                                }
-                            } catch (Exception e) {
-                                KeyEnvelope.wipe(dek);
-                                result.fail(activity.getString(R.string.bio_failed));
-                            }
-                        }
-
-                        @Override
-                        public void onAuthenticationError(int code, CharSequence message) {
+        final Cipher cipher = prepareEncrypt(activity, result, dek);
+        if (cipher == null) {
+            return;                         // prepareEncrypt 已经抹掉 dek 并报过错了
+        }
+        BiometricPrompt.AuthenticationCallback callback =
+                new BiometricPrompt.AuthenticationCallback() {
+                    @Override
+                    public void onAuthenticationSucceeded(
+                            BiometricPrompt.AuthenticationResult authResult) {
+                        try {
+                            // 个别 ROM 不把 CryptoObject 传回来，退回用当初交进去的那把 Cipher
+                            BiometricPrompt.CryptoObject object = authResult.getCryptoObject();
+                            Cipher authorized = object == null ? cipher : object.getCipher();
+                            byte[] body = authorized.doFinal(dek);
+                            byte[] packed = join(cipher.getIV(), body);
                             KeyEnvelope.wipe(dek);
-                            result.fail(activity.getString(R.string.bio_failed));
+                            boolean ok = AppDb.get(activity).crypto().installBioWrapped(packed);
+                            if (ok) {
+                                result.ok();
+                            } else {
+                                result.fail(activity.getString(R.string.bio_save_failed));
+                            }
+                        } catch (Exception e) {
+                            KeyEnvelope.wipe(dek);
+                            result.fail(activity.getString(R.string.bio_unwrap_failed,
+                                    describe(e)));
                         }
+                    }
 
-                        @Override
-                        public void onAuthenticationFailed() {
-                            Ui.toast(activity, activity.getString(R.string.bio_retry));
-                        }
-                    };
+                    @Override
+                    public void onAuthenticationError(int code, CharSequence message) {
+                        KeyEnvelope.wipe(dek);
+                        result.fail(activity.getString(R.string.bio_auth_error,
+                                code, String.valueOf(message)));
+                    }
+
+                    @Override
+                    public void onAuthenticationFailed() {
+                        Ui.toast(activity, activity.getString(R.string.bio_retry));
+                    }
+                };
+        try {
             BiometricPrompt prompt = prompt(activity,
                     activity.getString(R.string.bio_enroll_subtitle), callback);
             prompt.authenticate(new BiometricPrompt.CryptoObject(cipher),
                     new CancellationSignal(), executor(activity), callback);
         } catch (Exception e) {
             KeyEnvelope.wipe(dek);
-            result.fail(activity.getString(R.string.bio_failed));
+            result.fail(activity.getString(R.string.bio_start_failed, describe(e)));
         }
     }
 
@@ -155,48 +155,51 @@ public final class BioUnlock {
             result.fail(activity.getString(R.string.bio_not_enabled));
             return;
         }
-        try {
-            byte[] iv = new byte[IV_LENGTH];
-            System.arraycopy(packed, 0, iv, 0, IV_LENGTH);
-            final Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(TAG_BITS, iv));
-            cipher.updateAAD(WRAP_AAD);
-            BiometricPrompt.AuthenticationCallback callback =
-                    new BiometricPrompt.AuthenticationCallback() {
-                        @Override
-                        public void onAuthenticationSucceeded(
-                                BiometricPrompt.AuthenticationResult authResult) {
-                            try {
-                                Cipher authorized = authResult.getCryptoObject().getCipher();
-                                byte[] dek = authorized.doFinal(packed, IV_LENGTH,
-                                        packed.length - IV_LENGTH);
-                                // adopt 内部会抹掉 dek；解不开时 dek 为 null，同样什么都不留
-                                if (AppDb.get(activity).crypto().adopt(dek)) {
-                                    result.ok();
-                                } else {
-                                    result.fail(activity.getString(R.string.bio_failed));
-                                }
-                            } catch (Exception e) {
-                                result.fail(activity.getString(R.string.bio_failed));
+        final Cipher cipher = prepareDecrypt(activity, result, packed);
+        if (cipher == null) {
+            return;
+        }
+        BiometricPrompt.AuthenticationCallback callback =
+                new BiometricPrompt.AuthenticationCallback() {
+                    @Override
+                    public void onAuthenticationSucceeded(
+                            BiometricPrompt.AuthenticationResult authResult) {
+                        try {
+                            BiometricPrompt.CryptoObject object = authResult.getCryptoObject();
+                            Cipher authorized = object == null ? cipher : object.getCipher();
+                            byte[] dek = authorized.doFinal(packed, IV_LENGTH,
+                                    packed.length - IV_LENGTH);
+                            // adopt 内部会抹掉 dek；解不开时 dek 为 null，同样什么都不留
+                            if (AppDb.get(activity).crypto().adopt(dek)) {
+                                result.ok();
+                            } else {
+                                result.fail(activity.getString(R.string.bio_unwrap_failed,
+                                        "验签不过"));
                             }
+                        } catch (Exception e) {
+                            result.fail(activity.getString(R.string.bio_unwrap_failed,
+                                    describe(e)));
                         }
+                    }
 
-                        @Override
-                        public void onAuthenticationError(int code, CharSequence message) {
-                            result.fail(activity.getString(R.string.bio_failed));
-                        }
+                    @Override
+                    public void onAuthenticationError(int code, CharSequence message) {
+                        result.fail(activity.getString(R.string.bio_auth_error,
+                                code, String.valueOf(message)));
+                    }
 
-                        @Override
-                        public void onAuthenticationFailed() {
-                            Ui.toast(activity, activity.getString(R.string.bio_retry));
-                        }
-                    };
+                    @Override
+                    public void onAuthenticationFailed() {
+                        Ui.toast(activity, activity.getString(R.string.bio_retry));
+                    }
+                };
+        try {
             BiometricPrompt prompt = prompt(activity,
                     activity.getString(R.string.bio_unlock_subtitle), callback);
             prompt.authenticate(new BiometricPrompt.CryptoObject(cipher),
                     new CancellationSignal(), executor(activity), callback);
         } catch (Exception e) {
-            result.fail(activity.getString(R.string.bio_failed));
+            result.fail(activity.getString(R.string.bio_start_failed, describe(e)));
         }
     }
 
@@ -213,9 +216,46 @@ public final class BioUnlock {
 
     // ---------- 内部 ----------
 
+    /** 分步准备加密器：哪一步炸了就把异常类名和原文报出来，不再吞成一句「指纹没认出来」 */
+    private static Cipher prepareEncrypt(Activity activity, Result result, byte[] dek) {
+        try {
+            SecretKey secret = createKey();
+            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+            // IV 让 keystore 自己生成，再从 getIV() 取回来一起存；少一个自定义参数就少一处 ROM 坑
+            cipher.init(Cipher.ENCRYPT_MODE, secret);
+            cipher.updateAAD(WRAP_AAD);
+            return cipher;
+        } catch (Exception e) {
+            KeyEnvelope.wipe(dek);
+            result.fail(activity.getString(R.string.bio_prepare_failed, describe(e)));
+            return null;
+        }
+    }
+
+    private static Cipher prepareDecrypt(Activity activity, Result result, byte[] packed) {
+        try {
+            byte[] iv = new byte[IV_LENGTH];
+            System.arraycopy(packed, 0, iv, 0, IV_LENGTH);
+            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+            cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(TAG_BITS, iv));
+            cipher.updateAAD(WRAP_AAD);
+            return cipher;
+        } catch (Exception e) {
+            result.fail(activity.getString(R.string.bio_unlock_prepare_failed, describe(e)));
+            return null;
+        }
+    }
+
+    private static String describe(Exception e) {
+        String message = e.getMessage();
+        return e.getClass().getSimpleName() + (message == null ? "" : "：" + message);
+    }
+
     private static BiometricPrompt prompt(Activity activity, String subtitle,
                                           BiometricPrompt.AuthenticationCallback callback) {
-        BiometricPrompt.Builder builder = new BiometricPrompt.Builder(activity)
+        // 不调 setAllowedAuthenticators：个别厂商 ROM 上这个 API 和 CryptoObject 一起用会在
+        // build()/authenticate() 当场抛异常，连指纹框都弹不出来。交给系统自己挑可用的生物识别。
+        return new BiometricPrompt.Builder(activity)
                 .setTitle(activity.getString(R.string.bio_title))
                 .setSubtitle(subtitle)
                 .setNegativeButton(activity.getString(R.string.cancel), executor(activity),
@@ -224,12 +264,8 @@ public final class BioUnlock {
                             public void onClick(DialogInterface dialog, int which) {
                                 // 取消由 onAuthenticationError(NegativeButton) 统一收尾
                             }
-                        });
-        if (Build.VERSION.SDK_INT >= 30) {
-            // 只认系统录入的强生物识别（指纹），不把锁屏密码也算成「指纹解锁」
-            builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG);
-        }
-        return builder.build();
+                        })
+                .build();
     }
 
     private static Executor executor(Activity activity) {
@@ -241,22 +277,21 @@ public final class BioUnlock {
         KeyStore store = KeyStore.getInstance(ANDROID_KEYSTORE);
         store.load(null);
         store.deleteEntry(ALIAS);                // 重建，免得沿用上次失败的旧参数
-        KeyGenParameterSpec.Builder spec = new KeyGenParameterSpec.Builder(ALIAS,
+        // 用 API 23 起就有的组合，避开 API 30 才有的 setUserAuthenticationParameters
+        // 在部分 ROM 上抛 IllegalArgumentException 的问题；-1 = 每次使用都要重新认证。
+        KeyGenParameterSpec spec = new KeyGenParameterSpec.Builder(ALIAS,
                 KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256);
-        if (Build.VERSION.SDK_INT >= 30) {
-            // 第二个参数 0 = 每次使用都要重新认证
-            spec.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG);
-        } else {
-            spec.setUserAuthenticationValidityDurationSeconds(-1);
-        }
-        // 系统里增删指纹时这把钥直接作废，避免删掉旧指纹后还能靠残留密钥解开
-        spec.setInvalidatedByBiometricEnrollment(true);
+                .setKeySize(256)
+                .setUserAuthenticationRequired(true)
+                .setUserAuthenticationValidityDurationSeconds(-1)
+                // 系统里增删指纹时这把钥直接作废，避免删掉旧指纹后还能靠残留密钥解开
+                .setInvalidatedByBiometricEnrollment(true)
+                .build();
         KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,
                 ANDROID_KEYSTORE);
-        generator.init(spec.build());
+        generator.init(spec);
         return generator.generateKey();
     }
 

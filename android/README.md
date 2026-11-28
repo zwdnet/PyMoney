@@ -3,9 +3,17 @@
 原来那个在 Termux 里跑命令行的记账程序（`money.py` + `functions.py` + `tools.py`）的原生安卓版。
 表结构、金额单位、税负和 CPI 的算法都照搬旧程序，所以十几年积累的老 `money.db` 导进来就能直接用。
 
-产物：`/home/code/PyMoney/PyMoney-v2.1.apk`（283 KB，versionCode 10，release 签名，v2+v3；签名证书与 1.0~2.0 相同，可直接覆盖安装，数据不丢）
+产物：`/home/code/PyMoney/PyMoney-v2.1.1.apk`（287 KB，versionCode 11，release 签名，v2+v3；签名证书与 1.0~2.1 相同，可直接覆盖安装，数据不丢）
 
 ## 修订记录
+
+- **2.1.1（2026-11-28）**：修小米 HyperOS 上「点开通指纹解锁、指纹框还没弹就提示失败」。
+  那句话是同步准备阶段的统一 catch，根因被吞掉了。① keystore 钥的认证参数换成 API 23 起就有的
+  `setUserAuthenticationValidityDurationSeconds(-1)`，不再用 API 30 的 `setUserAuthenticationParameters`；
+  ② 去掉 API 30 的 `setAllowedAuthenticators`，交给系统挑可用生物识别；③ IV 交给 keystore
+  自己生成、用 `getIV()` 取回，少一个自定义参数；④ 每一步单独 catch，失败时把异常类名和原文
+  直接显示在提示里（如「准备系统钥匙失败：…」），不用再猜；⑤ 认证成功回调若厂商没回传
+  CryptoObject，退回用当初交进去的那把 Cipher；⑥ versionCode 11。
 
 - **2.1（2026-11-28）**：**所有口令关卡都能改用系统指纹**。① 新增 `ui/BioUnlock`：用平台自带的
   `BiometricPrompt.Builder(Context)`（普通 Activity 即可，不引 AndroidX），指纹只负责放行
@@ -119,8 +127,8 @@ android/
 
 ```bash
 cd /home/code/PyMoney/android
-./build-manual.sh                      # 默认按 manifest 里的 versionName 产出 ../PyMoney-v2.1.apk
-./build-manual.sh PyMoney-v2.1.apk     # 换输出名
+./build-manual.sh                      # 默认按 manifest 里的 versionName 产出 ../PyMoney-v2.1.1.apk
+./build-manual.sh PyMoney-v2.1.1.apk   # 换输出名
 ```
 
 这台机器只有 1 核、约 535 MB 可用内存，Gradle + AGP 会被内存打死，所以走手工链，
@@ -205,11 +213,11 @@ Termux 工具用恢复码：可解（条数 12877）
 先传文件：
 
 ```bash
-adb install -r PyMoney-v2.1.apk        # 有 adb 就这条，最省事
+adb install -r PyMoney-v2.1.1.apk      # 有 adb 就这条，最省事
 # 或者把 apk 拷到手机后点击安装
 ```
 
-升级安装不用先卸载：1.0 到 2.1 用同一张 `pymoney.jks` 签名，`adb install -r` 或点击新 apk
+升级安装不用先卸载：1.0 到 2.1.1 用同一张 `pymoney.jks` 签名，`adb install -r` 或点击新 apk
 都会直接覆盖，数据库和数据不动。**开加密之前先装最新版跑一遍覆盖安装**，确认老数据还在，
 再去做加密那一步——一旦密文写进库里，装不上就直接等于数据没了。
 
@@ -487,7 +495,9 @@ PYMONEY_PASS=口令 python3 pymoney_dump.py money.db --list  # 非交互场合�
 45. 换机或「从文件导入 money.db」恢复备份：本机没有那把 keystore 钥匙，指纹按钮应当不出现
     （或点了提示请用口令），输口令能正常解开。
 46. 在系统设置里删掉所有指纹再回来：指纹入口应消失或提示失效，用口令照常能进。
-47. 安装包版本号显示 2.1（versionCode 10）。
+47. 安装包版本号显示 2.1.1（versionCode 11）。
+48. 如果 2.1.1 开通指纹仍失败：这次提示里会带具体异常原文（例如「准备系统钥匙失败：
+    IllegalArgumentException：…」），把那句话原样发回来即可定位，不用再猜。
 
 ## 已知限制
 

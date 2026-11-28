@@ -233,6 +233,12 @@
     <string name="bio_unlock_button">用指纹解锁</string>
     <string name="bio_failed">指纹没认出来，或系统取消了验证。请用口令</string>
     <string name="bio_retry">指纹没认出来，再试一次</string>
+    <string name="bio_prepare_failed">准备系统钥匙失败：%1$s。请用口令</string>
+    <string name="bio_unlock_prepare_failed">解锁准备失败：%1$s。请用口令</string>
+    <string name="bio_start_failed">调起指纹验证失败：%1$s。请用口令</string>
+    <string name="bio_unwrap_failed">指纹解包失败：%1$s。请用口令</string>
+    <string name="bio_save_failed">指纹信息没能写进账本，请用口令重试</string>
+    <string name="bio_auth_error">指纹验证出错（%1$d：%2$s）。请用口令</string>
 
     <!-- 小组件 -->
     <string name="widget_hint">点我记一笔</string>
