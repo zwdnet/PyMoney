@@ -31,6 +31,8 @@ public final class AppGate implements Application.ActivityLifecycleCallbacks {
     private boolean background = true;
     /** 安全页主动重新验证成功后要刷一次界面 */
     private Runnable afterUnlock;
+    /** 系统文件选择器这种短暂离开，回来时不算「回前台」 */
+    private boolean skipNextGate;
 
     private final Runnable markBackground = new Runnable() {
         @Override
@@ -48,6 +50,16 @@ public final class AppGate implements Application.ActivityLifecycleCallbacks {
         }
     }
 
+    /**
+     * 在 startActivityForResult 之前调：系统「另存为 / 打开文件」选择器会让本页 stop 几秒，
+     * 回来时若当成回前台重新 lock，onActivityResult 里就会看到「账本已加密」而导出失败。
+     */
+    public static void suspendOnce() {
+        if (instance != null) {
+            instance.skipNextGate = true;
+        }
+    }
+
     /** 安全页里主动「重新验证」时用 */
     public static void reverify(Activity activity, Runnable onSuccess) {
         if (instance != null) {
@@ -60,6 +72,11 @@ public final class AppGate implements Application.ActivityLifecycleCallbacks {
     public void onActivityResumed(Activity activity) {
         ui.removeCallbacks(markBackground);
         resumed++;
+        if (skipNextGate) {
+            skipNextGate = false;
+            background = false;
+            return;                     // 系统选择器返回，不算回前台
+        }
         if (background) {
             background = false;
             open(activity);

@@ -344,6 +344,7 @@ public class SecurityActivity extends Activity {
                                 intent.addCategory(Intent.CATEGORY_OPENABLE);
                                 intent.setType("application/octet-stream");
                                 intent.putExtra(Intent.EXTRA_TITLE, AppDb.DB_NAME);
+                                AppGate.suspendOnce();
                                 startActivityForResult(intent, REQ_SAVE_AS);
                             }
                         })
