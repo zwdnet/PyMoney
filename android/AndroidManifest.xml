@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.pymoney"
-    android:versionCode="17"
-    android:versionName="3.1">
+    android:versionCode="18"
+    android:versionName="3.1.1">
 
     <!-- 只在 6.0~8.1 上需要老式存储权限，Android 10 以后走 MediaStore 不需要任何权限 -->
     <uses-permission

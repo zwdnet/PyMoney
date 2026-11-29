@@ -247,7 +247,7 @@
     <string name="gate_enrolled">指纹解锁已开通，以后打开 App 按指纹即可</string>
 
     <!-- 小组件 -->
-    <string name="widget_hint">点我记一笔</string>
+    <string name="widget_hint">点开后验证指纹再记账</string>
 
     <!-- 口令输入 -->
     <string name="show_pass">显示口令</string>

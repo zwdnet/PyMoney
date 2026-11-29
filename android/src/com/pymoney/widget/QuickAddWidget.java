@@ -9,11 +9,9 @@ import android.content.Intent;
 import android.widget.RemoteViews;
 
 import com.pymoney.R;
-import com.pymoney.calc.MoneyFormat;
-import com.pymoney.db.AppDb;
 import com.pymoney.ui.EditActivity;
 
-/** 桌面小组件：显示本月支出，点一下直接进「记一笔」。 */
+/** 桌面小组件：只显示提示文字，不碰账本数据；点一下进「记一笔」后再验证指纹。 */
 public class QuickAddWidget extends AppWidgetProvider {
 
     @Override
@@ -21,7 +19,6 @@ public class QuickAddWidget extends AppWidgetProvider {
         render(context, manager, ids);
     }
 
-    /** 记完账后刷新桌面上的数字 */
     public static void refresh(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         ComponentName name = new ComponentName(context, QuickAddWidget.class);
@@ -33,20 +30,8 @@ public class QuickAddWidget extends AppWidgetProvider {
 
     private static void render(Context context, AppWidgetManager manager, int[] ids) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_quick_add);
-        int today = MoneyFormat.today();
-        int start = MoneyFormat.firstDayOfMonth(MoneyFormat.yearMonthOf(today));
-        int end = MoneyFormat.lastDayOfMonth(MoneyFormat.yearMonthOf(today));
-        String sub;
-        try {
-            AppDb db = AppDb.get(context);
-            long income = db.agg().sumIncome(start, end);
-            long expense = db.agg().sumExpense(start, end);
-            sub = "本月 " + MoneyFormat.fenToYuanText(income) + " / "
-                    + MoneyFormat.fenToYuanText(Math.abs(expense));
-        } catch (Exception e) {
-            sub = context.getString(R.string.widget_hint);
-        }
-        views.setTextViewText(R.id.widget_sub, sub);
+        // 桌面是锁屏之外谁都能看的地方：这里不读库、不显示任何金额
+        views.setTextViewText(R.id.widget_sub, context.getString(R.string.widget_hint));
 
         Intent intent = new Intent(context, EditActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
